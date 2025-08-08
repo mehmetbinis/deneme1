@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Heribom - Mağaza Takip (Drive-friendly)</title>
+<style>
+  /* Basit, temiz stil — dış bağımlılık yok */
+  :root{--primary:#007bff;--accent:#ff6600;--muted:#6b7280}
+  body{font-family:Arial,Helvetica,sans-serif;background:#f7f9fb;margin:0;padding:18px;color:#111}
+  .container{max-width:980px;margin:0 auto}
+  .logo-text{font-size:28px;font-weight:700;color:var(--accent);text-align:center;margin-bottom:12px}
+  .text-center{text-align:center}
+  .btn{display:inline-block;padding:8px 12px;border-radius:6px;border:1px solid transparent;cursor:pointer;background:var(--primary);color:#fff}
+  .btn.secondary{background:#6c757d}
+  .btn.success{background:#28a745}
+  .btn.warn{background:#ffc107;color:#222}
+  .btn.danger{background:#dc3545}
+  .card{background:#fff;border:1px solid #e6edf3;border-radius:8px;padding:12px;margin-bottom:12px}
+  h4{margin:12px 0}
+  input[type=text], input[type=number]{width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid #d6e1ea;margin-bottom:8px}
+  .store-row{display:flex;justify-content:space-between;align-items:flex-start}
+  .store-left{max-width:60%}
+  .store-name{font-weight:700;margin:0}
+  .store-owner{color:var(--muted);font-size:13px;margin-top:4px}
+  .actions button{margin-left:6px}
+  .panel-area{display:none;background:#fff;border:1px solid #e9eef3;padding:12px;border-radius:6px;margin-top:10px}
+  .bottom-note{position:fixed;right:18px;bottom:18px;background:#fff;padding:10px;border-radius:8px;border:1px solid #e3e6ea;box-shadow:0 6px 18px rgba(0,0,0,0.06);white-space:pre-line;font-size:13px}
+  .table{width:100%;border-collapse:collapse;font-size:14px}
+  .table th, .table td{border:1px solid #eef3f7;padding:8px;text-align:left}
+  .muted{color:var(--muted);font-size:13px}
+  .small{font-size:13px;color:var(--muted)}
+  .list-group-item{padding:8px;border:1px solid #f1f5f8;border-radius:6px;margin-bottom:6px;background:#fcfeff;display:flex;justify-content:space-between;align-items:center}
+  @media (max-width:720px){ .store-row{flex-direction:column} .store-left{max-width:100%} .actions{margin-top:8px} }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="logo-text">Heribom</div>
+  <div class="text-center" style="margin-bottom:12px">
+    <button id="toggleAdd" class="btn">+ Mağaza Ekle</button>
+  </div>
+
+  <div id="storeFormCard" class="card" style="display:none">
+    <div style="display:flex;flex-wrap:wrap;gap:8px">
+      <div style="flex:1 1 48%"><input id="storeName" type="text" placeholder="Mağaza Adı"></div>
+      <div style="flex:1 1 48%"><input id="storeOwner" type="text" placeholder="Yetkili İsmi"></div>
+      <div style="flex:1 1 48%"><input id="storePhone" type="text" placeholder="Telefon"></div>
+      <div style="flex:1 1 48%"><input id="storeAddress" type="text" placeholder="Adres"></div>
+    </div>
+    <div style="text-align:right;margin-top:8px">
+      <button id="saveStore" class="btn success">Kaydet</button>
+    </div>
+  </div>
+
+  <h4>Mağazalar</h4>
+  <div id="storesList"></div>
+</div>
+
+<div id="summary" class="bottom-note">Toplam Ürün Adedi: 0\nToplam Fiyat: 0.00 TL</div>
+
+<script>
+// Tek dosya, dış bağımlılık yok — Drive'da da çalışır
+(function(){
+  var STORAGE_KEY = "heribom_drive_v1";
+  var stores = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+  function saveAll(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stores));
+    renderStores();
+    updateSummary();
+  }
+  function el(id){ return document.getElementById(id); }
+  function create(tag){ return document.createElement(tag); }
+  function escapeHtml(s){ if(s===null||s===undefined) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // toggle add store
+  el('toggleAdd').addEventListener('click', function(){ el('storeFormCard').style.display = (el('storeFormCard').style.display==='block')?'none':'block'; });
+
+  // save store
+  el('saveStore').addEventListener('click', function(){
+    var name = el('storeName').value.trim();
+    if(!name){ alert('Mağaza adı gerekli'); return; }
+    var owner = el('storeOwner').value.trim();
+    var phone = el('storePhone').value.trim();
+    var address = el('storeAddress').value.trim();
+    stores.push({ name: name, owner: owner, phone: phone, address: address, products: [] });
+    el('storeName').value=''; el('storeOwner').value=''; el('storePhone').value=''; el('storeAddress').value='';
+    el('storeFormCard').style.display='none';
+    saveAll();
+  });
+
+  // render stores
+  function renderStores(){
+    var container = el('storesList'); container.innerHTML='';
+    stores.forEach(function(s, idx){
+      var card = create('div'); card.className='card p-3 store-card';
+      var row = create('div'); row.className='store-row';
+      var left = create('div'); left.className='store-left';
+      var name = create('p'); name.className='store-name'; name.textContent = s.name;
+      var owner = create('div'); owner.className='store-owner'; owner.textContent = s.owner || '';
+      left.appendChild(name); left.appendChild(owner);
+      var actions = create('div'); actions.className='actions';
+      // buttons
+      var btnProduct = create('button'); btnProduct.className='btn warn'; btnProduct.textContent='Ürün Ekle'; btnProduct.style.marginLeft='6px';
+      var btnShow = create('button'); btnShow.className='btn'; btnShow.textContent='Ürünleri Göster'; btnShow.style.marginLeft='6px';
+      var btnInfo = create('button'); btnInfo.className='btn secondary'; btnInfo.textContent='Bilgiler'; btnInfo.style.marginLeft='6px';
+      var btnEdit = create('button'); btnEdit.className='btn'; btnEdit.textContent='Düzenle'; btnEdit.style.marginLeft='6px';
+      var btnDel = create('button'); btnDel.className='btn danger'; btnDel.textContent='Sil'; btnDel.style.marginLeft='6px';
+      actions.appendChild(btnProduct); actions.appendChild(btnShow); actions.appendChild(btnInfo); actions.appendChild(btnEdit); actions.appendChild(btnDel);
+
+      row.appendChild(left); row.appendChild(actions);
+      card.appendChild(row);
+      // panel area under the card
+      var panel = create('div'); panel.id = 'panel-' + idx; panel.className = 'panel-area';
+      card.appendChild(panel);
+
+      // append card
+      container.appendChild(card);
+
+      // handlers - ensure only one panel open
+      btnProduct.addEventListener('click', function(){ handleAction(idx,'product'); });
+      btnShow.addEventListener('click', function(){ handleAction(idx,'show'); });
+      btnInfo.addEventListener('click', function(){ handleAction(idx,'info'); });
+      btnEdit.addEventListener('click', function(){ handleAction(idx,'edit'); });
+      btnDel.addEventListener('click', function(){ if(confirm('Mağazayı silmek istediğinize emin misiniz?')){ stores.splice(idx,1); saveAll(); } });
+    });
+    updateSummary();
+  }
+
+  function closeAllPanels(){
+    var panels = document.querySelectorAll('.panel-area');
+    panels.forEach(function(p){ p.style.display='none'; p.dataset.type=''; });
+  }
+
+  function handleAction(storeIndex, action){
+    // close panels except this
+    var panels = document.querySelectorAll('.panel-area');
+    panels.forEach(function(p){ if(p.id !== 'panel-' + storeIndex) { p.style.display='none'; p.dataset.type=''; } });
+    var panel = el('panel-' + storeIndex);
+    if(panel.dataset.type === action && panel.style.display === 'block'){ panel.style.display='none'; panel.dataset.type=''; return; }
+    panel.dataset.type = action;
+
+    if(action === 'product'){
+      // product entry form + current list
+      panel.innerHTML = '\
+        <div style="display:flex;gap:8px;flex-wrap:wrap">\
+          <div style="flex:1 1 45%"><input id="pname-'+storeIndex+'" type="text" placeholder="Ürün Adı"></div>\
+          <div style="flex:1 1 25%"><input id="pqty-'+storeIndex+'" type="number" min="0" placeholder="Adet"></div>\
+          <div style="flex:1 1 30%"><input id="pprice-'+storeIndex+'" type="number" min="0" step="0.01" placeholder="Birim Fiyat (TL)"></div>\
+        </div>\
+        <div style="text-align:right;margin-top:8px"><span id="ptotal-'+storeIndex+'" class="small" style="margin-right:12px"></span><button id="addProd-'+storeIndex+'" class="btn success">Ekle</button> <button id="closeP-'+storeIndex+'" class="btn secondary">Kapat</button></div>\
+        <div style="margin-top:10px"><strong>Mevcut Ürünler:</strong><div id="plist-'+storeIndex+'" style="margin-top:8px"></div></div>';
+      panel.style.display='block';
+      // attach handlers
+      el('addProd-' + storeIndex).addEventListener('click', function(){ addProduct(storeIndex); });
+      el('closeP-' + storeIndex).addEventListener('click', function(){ closeAllPanels(); });
+      // update list
+      renderProductListInPanel(storeIndex);
+
+      // calculate total on input
+      var qtyEl = el('pqty-' + storeIndex), priceEl = el('pprice-' + storeIndex);
+      function calc(){ var q = parseFloat(qtyEl.value)||0, p = parseFloat(priceEl.value)||0; el('ptotal-' + storeIndex).textContent = 'Toplam: ' + (q*p).toFixed(2) + ' TL'; }
+      qtyEl.addEventListener('input', calc); priceEl.addEventListener('input', calc);
+
+    } else if(action === 'show'){
+      // simple table
+      var arr = stores[storeIndex].products || [];
+      var html = '<h6>Ürünler</h6>';
+      if(!arr || arr.length === 0){ html += '<div class="small muted">Bu mağazada ürün yok.</div>'; }
+      else{
+        html += '<div style="overflow:auto"><table class="table"><thead><tr><th>Ürün</th><th>Adet</th><th>Birim</th><th>Toplam</th><th>İşlem</th></tr></thead><tbody>';
+        for(var i=0;i<arr.length;i++){ var p=arr[i]; html += '<tr><td>'+escapeHtml(p.name)+'</td><td>'+ (p.qty||0) +'</td><td>'+ Number(p.price||0).toFixed(2) +' TL</td><td>'+ ((p.qty||0)*(p.price||0)).toFixed(2) +' TL</td><td><button data-edit="'+i+'" class="btn secondary">Düzenle</button> <button data-del="'+i+'" class="btn danger">Sil</button></td></tr>'; }
+        html += '</tbody></table></div>';
+      }
+      html += '<div style="text-align:right;margin-top:8px"><button class="btn secondary" id="closeShow-'+storeIndex+'">Kapat</button></div>';
+      panel.innerHTML = html; panel.style.display='block';
+      // handlers
+      (function(si){
+        var editBtns = panel.querySelectorAll('button[data-edit]'); for(var k=0;k<editBtns.length;k++){ (function(btn){ btn.addEventListener('click', function(){ editProductInPanel(si, parseInt(btn.getAttribute('data-edit'),10)); }); })(editBtns[k]); }
+        var delBtns = panel.querySelectorAll('button[data-del]'); for(var k2=0;k2<delBtns.length;k2++){ (function(btn){ btn.addEventListener('click', function(){ deleteProductInPanel(si, parseInt(btn.getAttribute('data-del'),10)); }); })(delBtns[k2]); }
+        el('closeShow-' + si).addEventListener('click', function(){ closeAllPanels(); });
+      })(storeIndex);
+
+    } else if(action === 'info' || action === 'edit'){
+      var st = stores[storeIndex] || {};
+      panel.innerHTML = '\
+        <div style="display:flex;gap:8px;flex-wrap:wrap">\
+          <div style="flex:1 1 45%"><input id="iname-'+storeIndex+'" type="text" value="'+escapeHtml(st.name||'')+'"></div>\
+          <div style="flex:1 1 45%"><input id="iowner-'+storeIndex+'" type="text" value="'+escapeHtml(st.owner||'')+'"></div>\
+          <div style="flex:1 1 45%"><input id="iphone-'+storeIndex+'" type="text" value="'+escapeHtml(st.phone||'')+'"></div>\
+          <div style="flex:1 1 45%"><input id="iaddress-'+storeIndex+'" type="text" value="'+escapeHtml(st.address||'')+'"></div>\
+        </div>\
+        <div style="text-align:right;margin-top:8px"><button id="saveInfo-'+storeIndex+'" class="btn">Kaydet</button> <button id="closeInfo-'+storeIndex+'" class="btn secondary">Kapat</button></div>';
+      panel.style.display='block';
+      (function(si){
+        el('saveInfo-' + si).addEventListener('click', function(){
+          var nn = el('iname-' + si).value.trim(); var no = el('iowner-' + si).value.trim(); var np = el('iphone-' + si).value.trim(); var na = el('iaddress-' + si).value.trim();
+          if(nn) stores[si].name = nn; stores[si].owner = no; stores[si].phone = np; stores[si].address = na; saveAll();
+        });
+        el('closeInfo-' + si).addEventListener('click', function(){ closeAllPanels(); });
+      })(storeIndex);
+    }
+  } // end handleAction
+
+  // product helpers
+  function addProduct(storeIndex){
+    var name = el('pname-' + storeIndex).value.trim(); var qty = parseFloat(el('pqty-' + storeIndex).value) || 0; var price = parseFloat(el('pprice-' + storeIndex).value) || 0;
+    if(!name){ alert('Ürün adı gerekli'); return; }
+    if(!stores[storeIndex].products) stores[storeIndex].products = [];
+    stores[storeIndex].products.push({ name:name, qty:qty, price:price }); saveAll(); renderProductListInPanel(storeIndex);
+  }
+
+  function renderProductListInPanel(storeIndex){
+    var wrap = el('plist-' + storeIndex); if(!wrap) return; var arr = stores[storeIndex].products || []; if(arr.length===0){ wrap.innerHTML = '<div class=\"small muted\">Bu mağazada ürün yok.</div>'; return; }
+    var out = ''; for(var i=0;i<arr.length;i++){ var p=arr[i]; out += '<div class=\"list-group-item\"><div style=\"display:flex;justify-content:space-between;align-items:center\"><div><strong>'+escapeHtml(p.name)+'</strong><div class=\"small muted\">'+(p.qty||0)+' adet × '+Number(p.price||0).toFixed(2)+' TL</div></div><div><button class=\"btn secondary\" data-edit=\"'+i+'\">Düzenle</button> <button class=\"btn danger\" data-del=\"'+i+'\">Sil</button></div></div></div>'; }
+    wrap.innerHTML = out;
+    // attach handlers
+    var edits = wrap.querySelectorAll('button[data-edit]'); for(var e=0;e<edits.length;e++){ (function(b){ b.addEventListener('click', function(){ editProductInPanel(storeIndex, parseInt(b.getAttribute('data-edit'),10)); }); })(edits[e]); }
+    var dels = wrap.querySelectorAll('button[data-del]'); for(var d=0; d<dels.length; d++){ (function(b2){ b2.addEventListener('click', function(){ deleteProductInPanel(storeIndex, parseInt(b2.getAttribute('data-del'),10)); }); })(dels[d]); }
+  }
+
+  function editProductInPanel(storeIndex, prodIndex){
+    var p = stores[storeIndex].products[prodIndex]; var newName = prompt('Ürün adı:', p.name); if(newName===null) return; var newQty = prompt('Adet:', p.qty); if(newQty===null) return; var newPrice = prompt('Birim fiyat (TL):', p.price); if(newPrice===null) return;
+    p.name = newName; p.qty = parseFloat(newQty)||0; p.price = parseFloat(newPrice)||0; saveAll(); renderProductListInPanel(storeIndex);
+  }
+  function deleteProductInPanel(storeIndex, prodIndex){ if(!confirm('Ürünü silmek istediğinize emin misiniz?')) return; stores[storeIndex].products.splice(prodIndex,1); saveAll(); renderProductListInPanel(storeIndex); }
+
+  // summary
+  function updateSummary(){ var tq=0,tp=0; for(var i=0;i<stores.length;i++){ var arr = stores[i].products||[]; for(var j=0;j<arr.length;j++){ tq += Number(arr[j].qty||0); tp += Number(arr[j].qty||0) * Number(arr[j].price||0); } } el('summary').innerText = 'Toplam Ürün Adedi: ' + tq + '\\nToplam Fiyat: ' + tp.toFixed(2) + ' TL'; }
+
+  // initial render
+  renderStores(); updateSummary();
+
+  // expose some functions for debugging if needed
+  window._heribom = { saveAll: saveAll, stores: stores };
+
+})(); // IIFE
+</script>
+</body>
+</html>
